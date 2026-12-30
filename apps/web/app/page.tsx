@@ -36,6 +36,22 @@ export default function Home() {
   const visible = useMemo(() => issues.filter(i => (filter === "All" || i.status === filter) && (i.title + " " + i.description + " " + i.location).toLowerCase().includes(query.toLowerCase())), [issues, filter, query]);
   const counts = { total: issues.length, active: issues.filter(i => i.status !== "Resolved").length, resolved: issues.filter(i => i.status === "Resolved").length };
 
+  async function updateIssueStatus(issueId: number, status: string) {
+    try {
+      const response = await fetch(API + "/issues/" + issueId + "/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error("Status update failed");
+      const updated: Issue = await response.json();
+      setIssues(previous => previous.map(issue => issue.id === issueId ? updated : issue));
+      setNotice("Report status updated.");
+    } catch {
+      setNotice("Could not update status. Make sure the API is running.");
+    }
+  }
+
   async function submitIssue(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
@@ -97,7 +113,7 @@ export default function Home() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#16835e]">Community activity</p><h2 className="mt-2 text-2xl font-bold tracking-tight">Latest reports</h2><p className="mt-1 text-sm text-slate-500">See what your neighbors are reporting.</p></div><button onClick={() => setShowForm(true)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#cddbd2] bg-white px-4 py-2.5 text-sm font-semibold text-[#176b50] hover:bg-emerald-50"><Plus size={16}/> New report</button></div>
       <div className="mt-6 flex flex-col gap-3 md:flex-row"><div className="relative flex-1"><Search className="absolute left-3.5 top-3 text-slate-400" size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search reports or locations..." className="w-full rounded-xl border border-[#e0e8e2] bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-[#399c73]"/></div><div className="relative"><select value={filter} onChange={e=>setFilter(e.target.value)} className="w-full appearance-none rounded-xl border border-[#e0e8e2] bg-white py-3 pl-4 pr-10 text-sm text-slate-600 outline-none md:w-48"><option>All</option><option>Reported</option><option>Verified</option><option>In Progress</option><option>Resolved</option></select><ChevronDown className="pointer-events-none absolute right-3 top-3.5 text-slate-400" size={15}/></div></div>
       {notice && <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-      <div className="mt-5 grid gap-4 md:grid-cols-2">{visible.map(issue=><IssueCard key={issue.id} issue={issue}/>)}{!visible.length && <div className="col-span-2 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">No reports match your search yet.</div>}</div>
+      <div className="mt-5 grid gap-4 md:grid-cols-2">{visible.map(issue=><IssueCard key={issue.id} issue={issue} onStatusChange={updateIssueStatus}/>)}{!visible.length && <div className="col-span-2 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">No reports match your search yet.</div>}</div>
       {loading && <p className="mt-4 text-center text-xs text-slate-400">Connecting to CivicPulse API…</p>}
     </section>
 
@@ -110,7 +126,7 @@ export default function Home() {
 }
 
 function Stat({icon,label,value,detail}:{icon:React.ReactNode;label:string;value:number;detail:string}) { return <div className="rounded-2xl border border-[#e4ebe6] bg-white p-5"><div className="flex items-center justify-between"><span className="text-sm font-medium text-slate-500">{label}</span><span className="rounded-xl bg-emerald-50 p-2 text-[#16835e]">{icon}</span></div><p className="mt-3 text-3xl font-bold tracking-tight">{value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></div>; }
-function IssueCard({issue}:{issue:Issue}) {
+function IssueCard({issue,onStatusChange}:{issue:Issue;onStatusChange:(id:number,status:string)=>void}) {
   const Icon=categoryIcon[issue.category]||CircleAlert;
   const hasCoordinates = typeof issue.latitude === "number" && typeof issue.longitude === "number";
   const photoSrc = issue.photo_url ? (issue.photo_url.startsWith("http") ? issue.photo_url : API + issue.photo_url) : null;
@@ -120,6 +136,7 @@ function IssueCard({issue}:{issue:Issue}) {
     <h3 className="mt-4 text-base font-bold">{issue.title}</h3><p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">{issue.description}</p>
     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><span className="flex items-center gap-1.5 text-xs text-slate-400"><MapPin size={14}/>{issue.location}</span><span className="text-[11px] font-medium text-slate-400">#{String(issue.id).slice(-4)}</span></div>
     {hasCoordinates && <a className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#176b50] hover:underline" href={`https://www.openstreetmap.org/?mlat=${issue.latitude}&mlon=${issue.longitude}#map=17/${issue.latitude}/${issue.longitude}`} target="_blank" rel="noreferrer"><MapPin size={13}/> View on map</a>}
+    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className="text-xs font-medium text-slate-500">Authority update</span><select aria-label={"Update status for " + issue.title} value={issue.status} onChange={event=>onStatusChange(issue.id,event.target.value)} className="rounded-lg border border-[#dce6df] bg-white px-2.5 py-2 text-xs font-medium text-slate-700"><option>Reported</option><option>Verified</option><option>In Progress</option><option>Resolved</option></select></div>
   </article>;
 }
 function Step({n,title,body}:{n:string;title:string;body:string}) { return <div className="rounded-2xl bg-[#f6f8f7] p-5"><span className="text-xs font-bold tracking-widest text-[#16835e]">{n}</span><h3 className="mt-3 font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-500">{body}</p></div>; }
