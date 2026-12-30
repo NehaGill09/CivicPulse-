@@ -52,3 +52,27 @@ def test_update_status_and_stats():
     assert stats.status_code == 200
     assert stats.json()["total"] >= 1
     assert stats.json()["by_status"]["In Progress"] >= 1
+
+
+def test_create_issue_with_coordinates_and_photo_upload():
+    payload = {
+        "title": "Damaged sidewalk tiles",
+        "description": "Several sidewalk tiles are broken near the public crossing.",
+        "category": "Roads",
+        "location": "Public crossing",
+        "priority": "Medium",
+        "latitude": 24.8607,
+        "longitude": 67.0011,
+    }
+    created = client.post("/issues", json=payload)
+    assert created.status_code == 201
+    issue = created.json()
+    assert issue["latitude"] == 24.8607
+    assert issue["longitude"] == 67.0011
+
+    uploaded = client.post(
+        f"/issues/{issue['id']}/photo",
+        files={"photo": ("sidewalk.png", b"test-image-content", "image/png")},
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["photo_url"].startswith("/uploads/")
