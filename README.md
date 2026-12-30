@@ -42,7 +42,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The web app uses `NEXT_PUBLIC_API_URL` and defaults to http://localhost:8000.
+Open http://localhost:3000. Copy `apps/web/.env.local.example` to `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL` if your API runs elsewhere. The API defaults to SQLite; copy `services/api/.env.example` to `services/api/.env` to configure `DATABASE_URL` and allowed browser origins (`CORS_ORIGINS`).
 
 ### PostgreSQL with Docker
 From the repository root:
