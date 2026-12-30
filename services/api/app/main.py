@@ -1,3 +1,4 @@
+import os
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
@@ -11,7 +12,7 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(title="CivicPulse API", version="0.1.0", description="API for community civic issue reporting and tracking.")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -58,3 +59,17 @@ def get_issue(issue_id: int, db: Session = Depends(get_db)):
     if issue is None:
         raise HTTPException(status_code=404, detail="Issue not found")
     return issue
+
+
+@app.get("/stats")
+def issue_stats(db: Session = Depends(get_db)):
+    issues = db.scalars(select(Issue)).all()
+    return {
+        "total": len(issues),
+        "active": sum(issue.status != "Resolved" for issue in issues),
+        "resolved": sum(issue.status == "Resolved" for issue in issues),
+        "by_status": {
+            status: sum(issue.status == status for issue in issues)
+            for status in ("Reported", "Verified", "In Progress", "Resolved")
+        },
+    }
