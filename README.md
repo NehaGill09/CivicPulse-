@@ -7,6 +7,9 @@ CivicPulse is a civic issue reporting and tracking platform. Residents can repor
 ## MVP
 
 - Submit an issue with a title, description, category, and location.
+- Attach a JPG, PNG, or WebP photo (up to 5 MB) to a report.
+- Store optional latitude/longitude coordinates and open reports on OpenStreetMap.
+- Update report status from the dashboard.
 - Browse and filter reported issues.
 - Track issue status: Reported, Verified, In Progress, Resolved.
 - Manage reports through a lightweight API.
@@ -42,7 +45,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Copy `apps/web/.env.local.example` to `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL` if your API runs elsewhere. The API defaults to SQLite; copy `services/api/.env.example` to `services/api/.env` to configure `DATABASE_URL` and allowed browser origins (`CORS_ORIGINS`).
+Open http://localhost:3000. Copy `apps/web/.env.local.example` to `apps/web/.env.local` and set `NEXT_PUBLIC_API_URL` if your API runs elsewhere. The API defaults to SQLite; copy `services/api/.env.example` to `services/api/.env` to configure `DATABASE_URL`, allowed browser origins (`CORS_ORIGINS`), and optional upload storage (`UPLOAD_DIR`). Uploaded images are served from `/uploads`. For production, use durable object storage and add authentication/authorization before enabling authority status changes.
 
 ### PostgreSQL with Docker
 From the repository root:
