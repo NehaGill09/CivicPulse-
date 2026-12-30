@@ -12,6 +12,8 @@ class IssueCreate(BaseModel):
     category: Category = "Other"
     location: str = Field(min_length=2, max_length=200)
     priority: Priority = "Medium"
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 class IssueStatusUpdate(BaseModel):
     status: Status
@@ -25,4 +27,7 @@ class IssueRead(BaseModel):
     location: str
     status: str
     priority: str
+    latitude: float | None = None
+    longitude: float | None = None
+    photo_url: str | None = None
     created_at: datetime
