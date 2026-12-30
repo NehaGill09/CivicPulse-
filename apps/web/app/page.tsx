@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowUpRight, CheckCircle2, ChevronDown, CircleAlert, Clock3, MapPin, Plus, Search, ShieldCheck, Sparkles, Trash2, Construction, Lightbulb, Waves } from "lucide-react";
 
-type Issue = { id: number; title: string; description: string; category: string; location: string; status: string; priority: string; created_at?: string };
+type Issue = { id: number; title: string; description: string; category: string; location: string; status: string; priority: string; latitude?: number | null; longitude?: number | null; photo_url?: string | null; created_at?: string };
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const samples: Issue[] = [
   { id: 1, title: "Pothole near the school crossing", description: "A deep pothole is making it difficult for pedestrians and cyclists to cross safely.", category: "Roads", location: "Main Street · Block 4", status: "In Progress", priority: "High" },
@@ -22,7 +22,9 @@ export default function Home() {
   const [showForm, setShowForm] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: "", description: "", category: "Roads", location: "" });
+  const [form, setForm] = useState({ title: "", description: "", category: "Roads", location: "", latitude: "", longitude: "" });
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetch(API + "/issues").then(r => { if (!r.ok) throw new Error("API unavailable"); return r.json(); })
@@ -36,18 +38,37 @@ export default function Home() {
 
   async function submitIssue(e: React.FormEvent) {
     e.preventDefault();
-    const payload = { ...form, priority: "Medium" };
+    if (submitting) return;
+    setSubmitting(true);
+    const payload = {
+      title: form.title,
+      description: form.description,
+      category: form.category,
+      location: form.location,
+      priority: "Medium",
+      latitude: form.latitude ? Number(form.latitude) : null,
+      longitude: form.longitude ? Number(form.longitude) : null,
+    };
     try {
       const res = await fetch(API + "/issues", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       if (!res.ok) throw new Error("Could not save report");
-      const created = await res.json();
+      let created: Issue = await res.json();
+      if (photo) {
+        const body = new FormData();
+        body.append("photo", photo);
+        const uploaded = await fetch(API + "/issues/" + created.id + "/photo", { method: "POST", body });
+        if (!uploaded.ok) throw new Error("Report saved, but photo upload failed");
+        created = await uploaded.json();
+      }
       setIssues(prev => [created, ...prev]);
       setNotice("Your report has been submitted.");
-    } catch {
-      setIssues(prev => [{ ...payload, id: Date.now(), status: "Reported" }, ...prev]);
-      setNotice("Demo mode: report added locally. Start the API to save it permanently.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message + ". Check the API connection and try again." : "Could not submit report.");
+    } finally {
+      setSubmitting(false);
     }
-    setForm({ title: "", description: "", category: "Roads", location: "" });
+    setForm({ title: "", description: "", category: "Roads", location: "", latitude: "", longitude: "" });
+    setPhoto(null);
     setShowForm(false);
   }
 
@@ -83,12 +104,23 @@ export default function Home() {
     <section id="how" className="border-t border-[#e5ebe7] bg-white"><div className="mx-auto max-w-6xl px-6 py-12"><div className="text-center"><p className="text-xs font-bold uppercase tracking-[.18em] text-[#16835e]">Simple by design</p><h2 className="mt-2 text-2xl font-bold">From noticing to improving</h2></div><div className="mt-8 grid gap-5 md:grid-cols-3"><Step n="01" title="Spot an issue" body="Notice a problem in a public space that could use attention."/><Step n="02" title="Share the details" body="Add a clear description, category, and location so it can be understood."/><Step n="03" title="Follow progress" body="Check the report status as the community works toward a solution."/></div></div></section>
     <footer className="bg-[#103d30] px-6 py-7 text-center text-xs text-emerald-100/60">© {new Date().getFullYear()} CivicPulse. Better neighborhoods start together.</footer>
 
-    {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09271e]/60 p-4" onClick={()=>setShowForm(false)}><form onSubmit={submitIssue} onClick={e=>e.stopPropagation()} className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-[#16835e]">Make a difference</p><h2 className="mt-1 text-2xl font-bold">Report an issue</h2><p className="mt-1 text-sm text-slate-500">Tell us what needs attention in your area.</p></div><button type="button" onClick={()=>setShowForm(false)} className="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button></div><div className="mt-5 space-y-4"><Field label="Issue title"><input required maxLength={120} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. Broken streetlight on Oak Road" className="field"/></Field><Field label="Category"><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})} className="field">{categories.map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Location"><input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})} placeholder="Street, landmark, or public place" className="field"/></Field><Field label="Description"><textarea required rows={3} maxLength={1200} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Describe what you noticed..." className="field resize-none"/></Field></div><button type="submit" className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#176b50] py-3 font-semibold text-white hover:bg-[#10583f]">Submit report <ArrowUpRight size={17}/></button><p className="mt-3 text-center text-[11px] text-slate-400">Please report public-space issues only. Do not include private personal details.</p></form></div>}
+    {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09271e]/60 p-4" onClick={()=>setShowForm(false)}><form onSubmit={submitIssue} onClick={e=>e.stopPropagation()} className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-[#16835e]">Make a difference</p><h2 className="mt-1 text-2xl font-bold">Report an issue</h2><p className="mt-1 text-sm text-slate-500">Tell us what needs attention in your area.</p></div><button type="button" onClick={()=>setShowForm(false)} className="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button></div><div className="mt-5 space-y-4"><Field label="Issue title"><input required maxLength={120} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. Broken streetlight on Oak Road" className="field"/></Field><Field label="Category"><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})} className="field">{categories.map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Location"><input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})} placeholder="Street, landmark, or public place" className="field"/></Field><Field label="Latitude (optional)"><input type="number" step="any" min="-90" max="90" value={form.latitude} onChange={e=>setForm({...form,latitude:e.target.value})} placeholder="e.g. 24.8607" className="field"/></Field><Field label="Longitude (optional)"><input type="number" step="any" min="-180" max="180" value={form.longitude} onChange={e=>setForm({...form,longitude:e.target.value})} placeholder="e.g. 67.0011" className="field"/></Field><Field label="Photo (JPG, PNG or WebP · max 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0] || null)} className="field"/></Field><Field label="Description"><textarea required rows={3} maxLength={1200} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Describe what you noticed..." className="field resize-none"/></Field></div><button type="submit" disabled={submitting} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#176b50] py-3 font-semibold text-white hover:bg-[#10583f] disabled:opacity-60">{submitting ? "Submitting…" : "Submit report"} <ArrowUpRight size={17}/></button><p className="mt-3 text-center text-[11px] text-slate-400">Please report public-space issues only. Do not include private personal details.</p></form></div>}
     <style jsx global>{`.field{width:100%;margin-top:7px;border:1px solid #dce6df;border-radius:11px;padding:11px 12px;font-size:14px;outline:none;background:white}.field:focus{border-color:#399c73;box-shadow:0 0 0 3px #399c7318} `}</style>
   </main>;
 }
 
 function Stat({icon,label,value,detail}:{icon:React.ReactNode;label:string;value:number;detail:string}) { return <div className="rounded-2xl border border-[#e4ebe6] bg-white p-5"><div className="flex items-center justify-between"><span className="text-sm font-medium text-slate-500">{label}</span><span className="rounded-xl bg-emerald-50 p-2 text-[#16835e]">{icon}</span></div><p className="mt-3 text-3xl font-bold tracking-tight">{value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></div>; }
-function IssueCard({issue}:{issue:Issue}) { const Icon=categoryIcon[issue.category]||CircleAlert; return <article className="rounded-2xl border border-[#e4ebe6] bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-900/5"><div className="flex items-start justify-between gap-3"><span className="inline-flex items-center gap-2 rounded-lg bg-[#f0f6f2] px-2.5 py-1.5 text-xs font-semibold text-[#38775a]"><Icon size={14}/>{issue.category}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusStyle[issue.status]||statusStyle.Reported}`}>{issue.status}</span></div><h3 className="mt-4 text-base font-bold">{issue.title}</h3><p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">{issue.description}</p><div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4"><span className="flex items-center gap-1.5 text-xs text-slate-400"><MapPin size={14}/>{issue.location}</span><span className="text-[11px] font-medium text-slate-400">#{String(issue.id).slice(-4)}</span></div></article>; }
+function IssueCard({issue}:{issue:Issue}) {
+  const Icon=categoryIcon[issue.category]||CircleAlert;
+  const hasCoordinates = typeof issue.latitude === "number" && typeof issue.longitude === "number";
+  const photoSrc = issue.photo_url ? (issue.photo_url.startsWith("http") ? issue.photo_url : API + issue.photo_url) : null;
+  return <article className="rounded-2xl border border-[#e4ebe6] bg-white p-5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-900/5">
+    <div className="flex items-start justify-between gap-3"><span className="inline-flex items-center gap-2 rounded-lg bg-[#f0f6f2] px-2.5 py-1.5 text-xs font-semibold text-[#38775a]"><Icon size={14}/>{issue.category}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusStyle[issue.status]||statusStyle.Reported}`}>{issue.status}</span></div>
+    {photoSrc && <img src={photoSrc} alt={issue.title} className="mt-4 h-44 w-full rounded-xl object-cover"/>}
+    <h3 className="mt-4 text-base font-bold">{issue.title}</h3><p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">{issue.description}</p>
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><span className="flex items-center gap-1.5 text-xs text-slate-400"><MapPin size={14}/>{issue.location}</span><span className="text-[11px] font-medium text-slate-400">#{String(issue.id).slice(-4)}</span></div>
+    {hasCoordinates && <a className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#176b50] hover:underline" href={`https://www.openstreetmap.org/?mlat=${issue.latitude}&mlon=${issue.longitude}#map=17/${issue.latitude}/${issue.longitude}`} target="_blank" rel="noreferrer"><MapPin size={13}/> View on map</a>}
+  </article>;
+}
 function Step({n,title,body}:{n:string;title:string;body:string}) { return <div className="rounded-2xl bg-[#f6f8f7] p-5"><span className="text-xs font-bold tracking-widest text-[#16835e]">{n}</span><h3 className="mt-3 font-bold">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-500">{body}</p></div>; }
 function Field({label,children}:{label:string;children:React.ReactNode}) { return <label className="block text-sm font-semibold text-slate-700">{label}{children}</label>; }
